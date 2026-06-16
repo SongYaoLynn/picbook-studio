@@ -17,4 +17,14 @@ describe('getPreviewPageNumbers', () => {
   it('returns an empty list for invalid page counts', () => {
     expect(getPreviewPageNumbers(0)).toEqual([]);
   });
+
+  it.each([
+    ['zero', 0],
+    ['negative', -1],
+    ['fractional', 2.5],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+  ])('returns an empty list when maxPages is %s', (_label, maxPages) => {
+    expect(getPreviewPageNumbers(12, maxPages)).toEqual([]);
+  });
 });

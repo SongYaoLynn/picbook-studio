@@ -1,5 +1,10 @@
 export function getPreviewPageNumbers(outputPageCount: number, maxPages = 4): number[] {
-  if (!Number.isInteger(outputPageCount) || outputPageCount < 1) {
+  if (
+    !Number.isInteger(outputPageCount) ||
+    outputPageCount < 1 ||
+    !Number.isInteger(maxPages) ||
+    maxPages < 1
+  ) {
     return [];
   }
 

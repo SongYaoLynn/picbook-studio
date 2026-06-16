@@ -32,7 +32,6 @@ export async function renderPdfThumbnails(bytes: Uint8Array, maxPages = 4): Prom
 
       await page.render({
         canvas,
-        canvasContext: undefined,
         viewport,
       }).promise;
 
