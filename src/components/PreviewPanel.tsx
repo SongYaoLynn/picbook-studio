@@ -1,4 +1,5 @@
 import type { ConversionTask } from '../lib/tasks/taskTypes';
+import { describePaddingMode, describeRotationSetting, describeScalingMode } from '../lib/booklet/labels';
 
 interface PreviewPanelProps {
   task: ConversionTask;
@@ -20,16 +21,40 @@ export function PreviewPanel({ task }: PreviewPanelProps) {
       {hasPageSummary ? (
         <dl className="preview-summary" aria-label={`${task.fileName} 页面摘要`}>
           <div>
-            <dt>源文件</dt>
+            <dt>文件</dt>
+            <dd>{task.fileName}</dd>
+          </div>
+          <div>
+            <dt>原始页数</dt>
             <dd>{formatPageCount(task.originalPageCount)}</dd>
           </div>
           <div>
-            <dt>补白</dt>
+            <dt>补白页数</dt>
             <dd>{formatPageCount(task.paddingPageCount)}</dd>
           </div>
           <div>
-            <dt>输出</dt>
+            <dt>补白后页数</dt>
+            <dd>{formatPageCount(task.paddedPageCount)}</dd>
+          </div>
+          <div>
+            <dt>输出页数</dt>
             <dd>{formatPageCount(task.outputPageCount)}</dd>
+          </div>
+          <div>
+            <dt>纸张</dt>
+            <dd>A4 横向</dd>
+          </div>
+          <div>
+            <dt>补白模式</dt>
+            <dd>{describePaddingMode(task.settings.paddingMode)}</dd>
+          </div>
+          <div>
+            <dt>缩放模式</dt>
+            <dd>{describeScalingMode(task.settings.scalingMode)}</dd>
+          </div>
+          <div>
+            <dt>偶数页旋转</dt>
+            <dd>{describeRotationSetting(task.settings)}</dd>
           </div>
         </dl>
       ) : null}

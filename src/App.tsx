@@ -8,6 +8,8 @@ import { createBookletPlan } from './lib/booklet/pagination';
 import { buildOutputFileName } from './lib/download/fileNames';
 import { createResultsZip } from './lib/download/zipResults';
 import { createBookletPdf } from './lib/pdf/createBookletPdf';
+import { toUserVisiblePdfError } from './lib/pdf/pdfErrors';
+import { readPdfInfo } from './lib/pdf/readPdfInfo';
 import { createTasksFromFiles, filterPdfFiles, type RejectedFile } from './lib/tasks/fileIntake';
 import { taskReducer } from './lib/tasks/taskReducer';
 import type { ConversionTask } from './lib/tasks/taskTypes';
@@ -43,10 +45,62 @@ function App() {
 
     if (nextTasks.length > 0) {
       dispatch({ type: 'tasks-added', tasks: nextTasks });
+      nextTasks.forEach((task) => {
+        void readTaskInfo(task);
+      });
     }
 
     setRejectedFiles(filtered.rejected);
     setBatchError(null);
+  }
+
+  async function readTaskInfo(task: ConversionTask) {
+    try {
+      dispatch({
+        type: 'task-updated',
+        id: task.id,
+        patch: {
+          status: 'reading',
+          errorMessage: undefined,
+          outputBytes: undefined,
+          outputFileName: undefined,
+          thumbnails: undefined,
+        },
+      });
+
+      const { pageCount } = await readPdfInfo(task.file);
+      const plan = createBookletPlan(pageCount, task.settings);
+
+      dispatch({
+        type: 'task-updated',
+        id: task.id,
+        patch: {
+          status: 'ready',
+          originalPageCount: plan.originalPageCount,
+          paddingPageCount: plan.paddingPageCount,
+          paddedPageCount: plan.paddedPageCount,
+          outputPageCount: plan.outputPageCount,
+          plan,
+        },
+      });
+    } catch (error) {
+      dispatch({
+        type: 'task-updated',
+        id: task.id,
+        patch: {
+          status: 'failed',
+          errorMessage: getReadableErrorMessage(error),
+          originalPageCount: undefined,
+          paddingPageCount: undefined,
+          paddedPageCount: undefined,
+          outputPageCount: undefined,
+          plan: undefined,
+          outputBytes: undefined,
+          outputFileName: undefined,
+          thumbnails: undefined,
+        },
+      });
+    }
   }
 
   async function convertTaskById(taskId: string) {
@@ -260,11 +314,7 @@ function toBlobPart(bytes: Uint8Array): ArrayBuffer {
 }
 
 function getReadableErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-
-  return '处理失败，请重试。';
+  return toUserVisiblePdfError(error, '处理失败，请重试。').message;
 }
 
 export default App;

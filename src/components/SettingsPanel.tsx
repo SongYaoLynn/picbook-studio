@@ -1,4 +1,5 @@
 import type { ChangeEvent } from 'react';
+import { describePaddingMode, describeScalingMode } from '../lib/booklet/labels';
 import type { BookletSettings, PaddingMode, ScalingMode } from '../types/booklet';
 
 interface SettingsPanelProps {
@@ -28,16 +29,16 @@ export function SettingsPanel({ settings, onSettingsChange }: SettingsPanelProps
       <div className="field-group">
         <label htmlFor="padding-mode">补白模式</label>
         <select id="padding-mode" value={settings.paddingMode} onChange={handlePaddingModeChange}>
-          <option value="auto">auto</option>
-          <option value="strict">strict</option>
+          <option value="auto">{describePaddingMode('auto')}</option>
+          <option value="strict">{describePaddingMode('strict')}</option>
         </select>
       </div>
 
       <div className="field-group">
         <label htmlFor="scaling-mode">缩放模式</label>
         <select id="scaling-mode" value={settings.scalingMode} onChange={handleScalingModeChange}>
-          <option value="fit">fit</option>
-          <option value="fill">fill</option>
+          <option value="fit">{describeScalingMode('fit')}</option>
+          <option value="fill">{describeScalingMode('fill')}</option>
         </select>
       </div>
 

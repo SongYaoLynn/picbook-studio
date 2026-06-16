@@ -1,16 +1,32 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { createSamplePdf } from './test/samplePdf';
+
+vi.mock('./lib/pdf/renderThumbnails', () => ({
+  renderPdfThumbnails: vi.fn(async () => [
+    {
+      pageNumber: 1,
+      dataUrl: 'data:image/png;base64,preview',
+    },
+  ]),
+}));
 
 describe('App', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders the tool surface as the first screen', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: '绘本小册子转换器' })).toBeInTheDocument();
     expect(screen.getByText('选择 PDF')).toBeInTheDocument();
     expect(screen.getByLabelText('补白模式')).toHaveValue('auto');
+    expect(screen.getByRole('option', { name: '自动补白到 4 的倍数' })).toBeInTheDocument();
     expect(screen.getByLabelText('缩放模式')).toHaveValue('fit');
+    expect(screen.getByRole('option', { name: '适配完整页面，不裁切' })).toBeInTheDocument();
     expect(screen.getByLabelText('偶数输出页旋转 180 度')).toBeChecked();
   });
 
@@ -42,5 +58,41 @@ describe('App', () => {
     expect(screen.getByText('story.pdf')).toBeInTheDocument();
     expect(screen.getByText(/1 个任务/)).toBeInTheDocument();
     expect(screen.getByText(/notes.txt/)).toBeInTheDocument();
+  });
+
+  it('reads imported PDF info and shows the full preview summary before conversion', async () => {
+    render(<App />);
+
+    const pdfBytes = await createSamplePdf(5);
+    const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('待转换')).toBeInTheDocument();
+    expect(screen.getByText('源 5 页，补白 3 页，补白后 8 页，输出 4 页')).toBeInTheDocument();
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('story.pdf');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('A4 横向');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('自动补白到 4 的倍数');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('适配完整页面，不裁切');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('已开启');
+  });
+
+  it('labels failed tasks as retryable and maps unreadable PDFs to readable errors', async () => {
+    render(<App />);
+
+    const pdf = new File([new Uint8Array([1, 2, 3])], 'broken.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('文件无法读取，可能已损坏或受密码保护。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /重试/ })).toBeInTheDocument();
   });
 });

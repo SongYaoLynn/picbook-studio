@@ -1,4 +1,5 @@
 import { Download, FileText, Play, Trash2 } from 'lucide-react';
+import { describePaddingMode, describeScalingMode } from '../lib/booklet/labels';
 import type { ConversionTask, TaskStatus } from '../lib/tasks/taskTypes';
 import { PreviewPanel } from './PreviewPanel';
 
@@ -10,9 +11,9 @@ interface TaskListProps {
 }
 
 const statusLabels: Record<TaskStatus, string> = {
-  pending: '待转换',
+  pending: '待处理',
   reading: '读取中',
-  ready: '已读取',
+  ready: '待转换',
   converting: '转换中',
   completed: '已完成',
   failed: '失败',
@@ -55,7 +56,7 @@ export function TaskList({ tasks, onConvertTask, onDownloadTask, onRemoveTask }:
               onClick={() => onConvertTask(task.id)}
             >
               <Play aria-hidden="true" size={16} />
-              转换
+              {task.status === 'failed' ? '重试' : '转换'}
             </button>
             <button
               type="button"
@@ -79,9 +80,9 @@ export function TaskList({ tasks, onConvertTask, onDownloadTask, onRemoveTask }:
 
 function summarizeTask(task: ConversionTask): string {
   if (task.outputPageCount !== undefined) {
-    return `源 ${task.originalPageCount ?? '-'} 页，补白 ${task.paddingPageCount ?? '-'} 页，输出 ${
-      task.outputPageCount
-    } 页`;
+    return `源 ${task.originalPageCount ?? '-'} 页，补白 ${task.paddingPageCount ?? '-'} 页，补白后 ${
+      task.paddedPageCount ?? '-'
+    } 页，输出 ${task.outputPageCount} 页`;
   }
 
   if (task.originalPageCount !== undefined) {
@@ -93,7 +94,7 @@ function summarizeTask(task: ConversionTask): string {
 
 function describeSettings(task: ConversionTask): string {
   const rotateText = task.settings.rotateEvenPages ? '旋转偶数页' : '不旋转偶数页';
-  return `${task.settings.paddingMode} 补白 · ${task.settings.scalingMode} 缩放 · ${rotateText}`;
+  return `${describePaddingMode(task.settings.paddingMode)} · ${describeScalingMode(task.settings.scalingMode)} · ${rotateText}`;
 }
 
 function formatFileSize(bytes: number): string {
