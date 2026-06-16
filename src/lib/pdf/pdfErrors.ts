@@ -5,7 +5,12 @@ export class UserVisiblePdfError extends Error {
   }
 }
 
-export function toUserVisiblePdfError(error: unknown): UserVisiblePdfError {
+const DEFAULT_PDF_ERROR_MESSAGE = '文件无法读取，可能已损坏或受密码保护。';
+
+export function toUserVisiblePdfError(
+  error: unknown,
+  fallbackMessage = DEFAULT_PDF_ERROR_MESSAGE,
+): UserVisiblePdfError {
   if (error instanceof UserVisiblePdfError) {
     return error;
   }
@@ -14,7 +19,7 @@ export function toUserVisiblePdfError(error: unknown): UserVisiblePdfError {
     const lowerMessage = error.message.toLowerCase();
 
     if (lowerMessage.includes('encrypted') || lowerMessage.includes('password')) {
-      return new UserVisiblePdfError('文件无法读取，可能已损坏或受密码保护。');
+      return new UserVisiblePdfError(DEFAULT_PDF_ERROR_MESSAGE);
     }
 
     if (error.name === 'BookletPlanError') {
@@ -22,5 +27,5 @@ export function toUserVisiblePdfError(error: unknown): UserVisiblePdfError {
     }
   }
 
-  return new UserVisiblePdfError('文件无法读取，可能已损坏或受密码保护。');
+  return new UserVisiblePdfError(fallbackMessage);
 }

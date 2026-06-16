@@ -15,3 +15,35 @@ export async function createSamplePdf(pageCount: number): Promise<Uint8Array<Arr
 
   return new Uint8Array(await doc.save());
 }
+
+export async function createSamplePdfWithBlankPage(): Promise<Uint8Array<ArrayBuffer>> {
+  const doc = await PDFDocument.create();
+
+  const firstPage = doc.addPage([300, 500]);
+  firstPage.drawText('Page 1', {
+    x: 40,
+    y: 430,
+    size: 32,
+    color: rgb(0.1, 0.1, 0.1),
+  });
+
+  doc.addPage([300, 500]);
+
+  const thirdPage = doc.addPage([300, 500]);
+  thirdPage.drawText('Page 3', {
+    x: 40,
+    y: 430,
+    size: 32,
+    color: rgb(0.1, 0.1, 0.1),
+  });
+
+  const fourthPage = doc.addPage([300, 500]);
+  fourthPage.drawText('Page 4', {
+    x: 40,
+    y: 430,
+    size: 32,
+    color: rgb(0.1, 0.1, 0.1),
+  });
+
+  return new Uint8Array(await doc.save());
+}
