@@ -12,6 +12,17 @@ describe('filterPdfFiles', () => {
       rejected: [{ fileName: 'notes.txt', reason: '这个文件不是 PDF，已跳过。' }],
     });
   });
+
+  it('keeps files with a .pdf suffix even when MIME type is missing or different', () => {
+    const emptyTypePdf = new File(['pdf'], 'empty-type.pdf', { type: '' });
+    const differentTypePdf = new File(['pdf'], 'different-type.pdf', { type: 'application/octet-stream' });
+    const text = new File(['txt'], 'notes.txt', { type: 'text/plain' });
+
+    expect(filterPdfFiles([emptyTypePdf, differentTypePdf, text])).toEqual({
+      accepted: [emptyTypePdf, differentTypePdf],
+      rejected: [{ fileName: 'notes.txt', reason: '这个文件不是 PDF，已跳过。' }],
+    });
+  });
 });
 
 describe('createTasksFromFiles', () => {

@@ -65,4 +65,41 @@ describe('taskReducer', () => {
     expect(state.find((item) => item.id === 'converting-task')?.settings).toEqual(defaultBookletSettings);
     expect(state.find((item) => item.id === 'completed-task')?.settings).toEqual(defaultBookletSettings);
   });
+
+  it('clears stale result fields only on tasks that receive new settings', () => {
+    const nextSettings = {
+      ...defaultBookletSettings,
+      paddingMode: 'strict' as const,
+    };
+    const staleResultFields = {
+      outputBytes: new Uint8Array([1, 2, 3]),
+      outputFileName: 'old-booklet.pdf',
+      thumbnails: [{ pageNumber: 1, dataUrl: 'data:image/png;base64,old', width: 120, height: 180 }],
+      errorMessage: 'Previous conversion failed.',
+    };
+    const state = taskReducer(
+      [
+        task({ id: 'failed-task', status: 'failed', ...staleResultFields }),
+        task({ id: 'converting-task', status: 'converting', ...staleResultFields }),
+        task({ id: 'completed-task', status: 'completed', ...staleResultFields }),
+      ],
+      { type: 'settings-applied-to-open-tasks', settings: nextSettings },
+    );
+
+    expect(state.find((item) => item.id === 'failed-task')).toMatchObject({
+      settings: nextSettings,
+      outputBytes: undefined,
+      outputFileName: undefined,
+      thumbnails: undefined,
+      errorMessage: undefined,
+    });
+    expect(state.find((item) => item.id === 'converting-task')).toMatchObject({
+      settings: defaultBookletSettings,
+      ...staleResultFields,
+    });
+    expect(state.find((item) => item.id === 'completed-task')).toMatchObject({
+      settings: defaultBookletSettings,
+      ...staleResultFields,
+    });
+  });
 });
