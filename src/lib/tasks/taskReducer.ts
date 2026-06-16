@@ -20,11 +20,17 @@ export function taskReducer(state: ConversionTask[], action: TaskAction): Conver
       return [];
     case 'settings-applied-to-open-tasks':
       return state.map((task) =>
-        task.status === 'completed' || task.status === 'converting'
+        task.status === 'completed' || task.status === 'converting' || task.status === 'reading'
           ? task
           : {
               ...task,
               settings: action.settings,
+              status: 'pending',
+              originalPageCount: undefined,
+              paddingPageCount: undefined,
+              paddedPageCount: undefined,
+              outputPageCount: undefined,
+              plan: undefined,
               outputBytes: undefined,
               outputFileName: undefined,
               thumbnails: undefined,

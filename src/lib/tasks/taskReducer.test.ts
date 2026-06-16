@@ -3,6 +3,49 @@ import { defaultBookletSettings } from '../../types/booklet';
 import { taskReducer } from './taskReducer';
 import type { ConversionTask } from './taskTypes';
 
+const nextSettings = {
+  ...defaultBookletSettings,
+  paddingMode: 'strict' as const,
+  scalingMode: 'fill' as const,
+};
+
+const derivedResultFields = {
+  originalPageCount: 5,
+  paddingPageCount: 3,
+  paddedPageCount: 8,
+  outputPageCount: 4,
+  plan: {
+    originalPageCount: 5,
+    paddingPageCount: 3,
+    paddedPageCount: 8,
+    outputPageCount: 4,
+    spreads: [
+      {
+        outputPageNumber: 1,
+        left: { sourcePageNumber: null, side: 'left' as const },
+        right: { sourcePageNumber: 1, side: 'right' as const },
+        rotate: false,
+      },
+    ],
+  },
+  outputBytes: new Uint8Array([1, 2, 3]),
+  outputFileName: 'old-booklet.pdf',
+  thumbnails: [{ pageNumber: 1, dataUrl: 'data:image/png;base64,old', width: 120, height: 180 }],
+  errorMessage: 'Previous conversion failed.',
+};
+
+const clearedDerivedResultFields = {
+  originalPageCount: undefined,
+  paddingPageCount: undefined,
+  paddedPageCount: undefined,
+  outputPageCount: undefined,
+  plan: undefined,
+  outputBytes: undefined,
+  outputFileName: undefined,
+  thumbnails: undefined,
+  errorMessage: undefined,
+};
+
 function task(overrides: Partial<ConversionTask> = {}): ConversionTask {
   return {
     id: 'task-1',
@@ -44,62 +87,37 @@ describe('taskReducer', () => {
     expect(taskReducer([task()], { type: 'tasks-cleared' })).toEqual([]);
   });
 
-  it('applies new settings only to tasks that are not completed or converting', () => {
-    const nextSettings = {
-      ...defaultBookletSettings,
-      paddingMode: 'strict' as const,
-      scalingMode: 'fill' as const,
-    };
+  it('does not change reading, converting, or completed tasks when applying new settings', () => {
+    const readingTask = task({ id: 'reading-task', status: 'reading', ...derivedResultFields });
+    const convertingTask = task({ id: 'converting-task', status: 'converting', ...derivedResultFields });
+    const completedTask = task({ id: 'completed-task', status: 'completed', ...derivedResultFields });
+
     const state = taskReducer(
-      [
-        task({ id: 'pending-task', status: 'pending' }),
-        task({ id: 'converting-task', status: 'converting' }),
-        task({ id: 'completed-task', status: 'completed' }),
-        task({ id: 'failed-task', status: 'failed' }),
-      ],
+      [readingTask, convertingTask, completedTask],
       { type: 'settings-applied-to-open-tasks', settings: nextSettings },
     );
 
-    expect(state.find((item) => item.id === 'pending-task')?.settings).toEqual(nextSettings);
-    expect(state.find((item) => item.id === 'failed-task')?.settings).toEqual(nextSettings);
-    expect(state.find((item) => item.id === 'converting-task')?.settings).toEqual(defaultBookletSettings);
-    expect(state.find((item) => item.id === 'completed-task')?.settings).toEqual(defaultBookletSettings);
+    expect(state).toEqual([readingTask, convertingTask, completedTask]);
   });
 
-  it('clears stale result fields only on tasks that receive new settings', () => {
-    const nextSettings = {
-      ...defaultBookletSettings,
-      paddingMode: 'strict' as const,
-    };
-    const staleResultFields = {
-      outputBytes: new Uint8Array([1, 2, 3]),
-      outputFileName: 'old-booklet.pdf',
-      thumbnails: [{ pageNumber: 1, dataUrl: 'data:image/png;base64,old', width: 120, height: 180 }],
-      errorMessage: 'Previous conversion failed.',
-    };
+  it('resets failed and ready tasks when applying new settings', () => {
     const state = taskReducer(
       [
-        task({ id: 'failed-task', status: 'failed', ...staleResultFields }),
-        task({ id: 'converting-task', status: 'converting', ...staleResultFields }),
-        task({ id: 'completed-task', status: 'completed', ...staleResultFields }),
+        task({ id: 'failed-task', status: 'failed', ...derivedResultFields }),
+        task({ id: 'ready-task', status: 'ready', ...derivedResultFields }),
       ],
       { type: 'settings-applied-to-open-tasks', settings: nextSettings },
     );
 
     expect(state.find((item) => item.id === 'failed-task')).toMatchObject({
       settings: nextSettings,
-      outputBytes: undefined,
-      outputFileName: undefined,
-      thumbnails: undefined,
-      errorMessage: undefined,
+      status: 'pending',
+      ...clearedDerivedResultFields,
     });
-    expect(state.find((item) => item.id === 'converting-task')).toMatchObject({
-      settings: defaultBookletSettings,
-      ...staleResultFields,
-    });
-    expect(state.find((item) => item.id === 'completed-task')).toMatchObject({
-      settings: defaultBookletSettings,
-      ...staleResultFields,
+    expect(state.find((item) => item.id === 'ready-task')).toMatchObject({
+      settings: nextSettings,
+      status: 'pending',
+      ...clearedDerivedResultFields,
     });
   });
 });
