@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import * as createBookletPdfModule from './lib/pdf/createBookletPdf';
 import { createSamplePdf } from './test/samplePdf';
 
 vi.mock('./lib/pdf/renderThumbnails', () => ({
@@ -79,6 +80,70 @@ describe('App', () => {
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('自动补白到 4 的倍数');
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('适配完整页面，不裁切');
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('已开启');
+  });
+
+  it('recomputes an imported task summary when global settings change', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const pdfBytes = await createSamplePdf(8);
+    const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('源 8 页，补白 0 页，补白后 8 页，输出 4 页')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('补白模式'), 'strict');
+    await user.selectOptions(screen.getByLabelText('缩放模式'), 'fill');
+    await user.click(screen.getByLabelText('偶数输出页旋转 180 度'));
+
+    expect(screen.getByText('源 8 页，补白 0 页，补白后 8 页，输出 4 页')).toBeInTheDocument();
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('严格模式，页数不足 4 的倍数时阻止导出');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('填满半页区域，允许裁切边缘');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('未开启');
+  });
+
+  it('disables settings while a conversion is active', async () => {
+    const user = userEvent.setup();
+    const outputBytes = await createSamplePdf(8);
+    let resolveConversion: (bytes: Uint8Array) => void = () => {};
+    const conversionPromise = new Promise<Uint8Array>((resolve) => {
+      resolveConversion = resolve;
+    });
+    vi.spyOn(createBookletPdfModule, 'createBookletPdf').mockReturnValue(conversionPromise);
+
+    render(<App />);
+
+    const pdfBytes = await createSamplePdf(8);
+    const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('待转换')).toBeInTheDocument();
+
+    const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+    expect(taskCard).not.toBeNull();
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '转换' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('补白模式')).toBeDisabled();
+    });
+    expect(screen.getByLabelText('缩放模式')).toBeDisabled();
+    expect(screen.getByLabelText('偶数输出页旋转 180 度')).toBeDisabled();
+
+    resolveConversion(outputBytes);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('补白模式')).not.toBeDisabled();
+    });
   });
 
   it('labels failed tasks as retryable and maps unreadable PDFs to readable errors', async () => {

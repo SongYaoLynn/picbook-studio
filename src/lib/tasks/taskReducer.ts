@@ -1,4 +1,5 @@
 import type { BookletSettings } from '../../types/booklet';
+import { createBookletPlan } from '../booklet/pagination';
 import type { ConversionTask } from './taskTypes';
 
 export type TaskAction =
@@ -22,22 +23,56 @@ export function taskReducer(state: ConversionTask[], action: TaskAction): Conver
       return state.map((task) =>
         task.status === 'completed' || task.status === 'converting' || task.status === 'reading'
           ? task
-          : {
-              ...task,
-              settings: action.settings,
-              status: 'pending',
-              originalPageCount: undefined,
-              paddingPageCount: undefined,
-              paddedPageCount: undefined,
-              outputPageCount: undefined,
-              plan: undefined,
-              outputBytes: undefined,
-              outputFileName: undefined,
-              thumbnails: undefined,
-              errorMessage: undefined,
-            },
+          : applySettingsToOpenTask(task, action.settings),
       );
     default:
       return state;
+  }
+}
+
+function applySettingsToOpenTask(task: ConversionTask, settings: BookletSettings): ConversionTask {
+  const clearedTask = {
+    ...task,
+    settings,
+    outputBytes: undefined,
+    outputFileName: undefined,
+    thumbnails: undefined,
+    errorMessage: undefined,
+  };
+
+  if (task.originalPageCount === undefined) {
+    return {
+      ...clearedTask,
+      status: 'pending',
+      originalPageCount: undefined,
+      paddingPageCount: undefined,
+      paddedPageCount: undefined,
+      outputPageCount: undefined,
+      plan: undefined,
+    };
+  }
+
+  try {
+    const plan = createBookletPlan(task.originalPageCount, settings);
+
+    return {
+      ...clearedTask,
+      status: 'ready',
+      originalPageCount: plan.originalPageCount,
+      paddingPageCount: plan.paddingPageCount,
+      paddedPageCount: plan.paddedPageCount,
+      outputPageCount: plan.outputPageCount,
+      plan,
+    };
+  } catch (error) {
+    return {
+      ...clearedTask,
+      status: 'failed',
+      paddingPageCount: undefined,
+      paddedPageCount: undefined,
+      outputPageCount: undefined,
+      plan: undefined,
+      errorMessage: error instanceof Error ? error.message : '无法按当前设置处理这个 PDF。',
+    };
   }
 }

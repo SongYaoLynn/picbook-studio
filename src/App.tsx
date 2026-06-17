@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useState } from 'react';
-import { Archive, Download, Play, Trash2 } from 'lucide-react';
+import { Archive, Play, Trash2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { FileDropZone } from './components/FileDropZone';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -234,7 +234,7 @@ function App() {
 
       <div className="tool-layout">
         <aside className="tool-sidebar" aria-label="工具设置">
-          <SettingsPanel settings={settings} onSettingsChange={handleSettingsChange} />
+          <SettingsPanel settings={settings} disabled={counts.active > 0} onSettingsChange={handleSettingsChange} />
           <FileDropZone onFilesSelected={handleFilesSelected} />
 
           {rejectedFiles.length > 0 ? (
@@ -306,7 +306,7 @@ function downloadBlob(blob: Blob, fileName: string) {
   link.href = url;
   link.download = fileName;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function toBlobPart(bytes: Uint8Array): ArrayBuffer {

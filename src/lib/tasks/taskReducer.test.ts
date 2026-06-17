@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultBookletSettings } from '../../types/booklet';
+import { createBookletPlan } from '../booklet/pagination';
 import { taskReducer } from './taskReducer';
 import type { ConversionTask } from './taskTypes';
 
@@ -100,11 +101,74 @@ describe('taskReducer', () => {
     expect(state).toEqual([readingTask, convertingTask, completedTask]);
   });
 
-  it('resets failed and ready tasks when applying new settings', () => {
+  it('recomputes ready tasks with known page counts when applying new settings', () => {
+    const oldPlan = createBookletPlan(8, defaultBookletSettings);
+    const newPlan = createBookletPlan(8, nextSettings);
+
     const state = taskReducer(
       [
-        task({ id: 'failed-task', status: 'failed', ...derivedResultFields }),
-        task({ id: 'ready-task', status: 'ready', ...derivedResultFields }),
+        task({
+          id: 'ready-task',
+          status: 'ready',
+          originalPageCount: oldPlan.originalPageCount,
+          paddingPageCount: oldPlan.paddingPageCount,
+          paddedPageCount: oldPlan.paddedPageCount,
+          outputPageCount: oldPlan.outputPageCount,
+          plan: oldPlan,
+          thumbnails: [{ pageNumber: 1, dataUrl: 'data:image/png;base64,old' }],
+        }),
+      ],
+      { type: 'settings-applied-to-open-tasks', settings: nextSettings },
+    );
+
+    expect(state[0]).toMatchObject({
+      settings: nextSettings,
+      status: 'ready',
+      originalPageCount: newPlan.originalPageCount,
+      paddingPageCount: newPlan.paddingPageCount,
+      paddedPageCount: newPlan.paddedPageCount,
+      outputPageCount: newPlan.outputPageCount,
+      plan: newPlan,
+      outputBytes: undefined,
+      outputFileName: undefined,
+      thumbnails: undefined,
+      errorMessage: undefined,
+    });
+  });
+
+  it('marks known-page tasks failed when new strict settings cannot create a plan', () => {
+    const state = taskReducer(
+      [
+        task({
+          id: 'ready-task',
+          status: 'ready',
+          ...derivedResultFields,
+          originalPageCount: 5,
+        }),
+      ],
+      { type: 'settings-applied-to-open-tasks', settings: nextSettings },
+    );
+
+    expect(state[0]).toMatchObject({
+      settings: nextSettings,
+      status: 'failed',
+      originalPageCount: 5,
+      paddingPageCount: undefined,
+      paddedPageCount: undefined,
+      outputPageCount: undefined,
+      plan: undefined,
+      outputBytes: undefined,
+      outputFileName: undefined,
+      thumbnails: undefined,
+      errorMessage: '严格模式下，PDF 页数必须是 4 的倍数。',
+    });
+  });
+
+  it('resets tasks without known page counts when applying new settings', () => {
+    const state = taskReducer(
+      [
+        task({ id: 'failed-task', status: 'failed', ...derivedResultFields, originalPageCount: undefined }),
+        task({ id: 'pending-task', status: 'pending' }),
       ],
       { type: 'settings-applied-to-open-tasks', settings: nextSettings },
     );
@@ -114,7 +178,7 @@ describe('taskReducer', () => {
       status: 'pending',
       ...clearedDerivedResultFields,
     });
-    expect(state.find((item) => item.id === 'ready-task')).toMatchObject({
+    expect(state.find((item) => item.id === 'pending-task')).toMatchObject({
       settings: nextSettings,
       status: 'pending',
       ...clearedDerivedResultFields,
