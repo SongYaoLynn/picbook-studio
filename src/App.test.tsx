@@ -17,6 +17,15 @@ vi.mock('./lib/pdf/renderThumbnails', () => ({
 describe('App', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-download'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
   it('renders the tool surface as the first screen', () => {
@@ -160,4 +169,48 @@ describe('App', () => {
     expect(await screen.findByText('文件无法读取，可能已损坏或受密码保护。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /重试/ })).toBeInTheDocument();
   });
+
+  it('shows a zip fallback link and clears it when the task is removed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await addAndConvertPdfTask(user);
+
+    await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
+
+    const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
+    expect(fallbackLink).toHaveAttribute('href', 'blob:mock-download');
+    expect(fallbackLink).toHaveAttribute('download', 'booklet-results.zip');
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+
+    const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+    expect(taskCard).not.toBeNull();
+
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '移除' }));
+
+    expect(screen.queryByRole('heading', { name: 'story.pdf' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '如果没有自动下载，请点击这里' })).not.toBeInTheDocument();
+  });
 });
+
+async function addAndConvertPdfTask(user: ReturnType<typeof userEvent.setup>) {
+  const outputBytes = await createSamplePdf(8);
+  vi.spyOn(createBookletPdfModule, 'createBookletPdf').mockResolvedValue(outputBytes);
+
+  const pdfBytes = await createSamplePdf(8);
+  const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+  fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+    dataTransfer: {
+      files: [pdf],
+    },
+  });
+
+  expect(await screen.findByText('待转换')).toBeInTheDocument();
+
+  const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+  expect(taskCard).not.toBeNull();
+  await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '转换' }));
+
+  expect(await screen.findByText('已完成')).toBeInTheDocument();
+}

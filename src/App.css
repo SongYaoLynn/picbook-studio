@@ -290,20 +290,39 @@ h2 {
 }
 
 .batch-error,
+.batch-status,
 .task-error {
-  color: #9b2c2c;
-  background: #fff1f1;
-  border: 1px solid #f0c0c0;
   border-radius: 6px;
   font-size: 14px;
   line-height: 1.45;
 }
 
 .batch-error {
+  color: #9b2c2c;
+  background: #fff1f1;
+  border: 1px solid #f0c0c0;
   padding: 10px 12px;
 }
 
+.batch-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #1d4f37;
+  background: #edf8f1;
+  border: 1px solid #b7dfc5;
+  padding: 10px 12px;
+}
+
+.batch-status a {
+  color: #145c9e;
+  font-weight: 700;
+}
+
 .task-error {
+  color: #9b2c2c;
+  background: #fff1f1;
+  border: 1px solid #f0c0c0;
   padding: 8px 10px;
 }
 
