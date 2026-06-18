@@ -380,6 +380,36 @@ h2 {
   gap: 8px;
 }
 
+.merge-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.merge-range label {
+  display: grid;
+  gap: 5px;
+  color: #344456;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.merge-range input {
+  width: 112px;
+  height: 36px;
+  padding: 0 10px;
+  color: #1f2933;
+  background: #ffffff;
+  border: 1px solid #cbd5df;
+  border-radius: 6px;
+}
+
+.merge-range input:focus {
+  outline: 3px solid #b7d5ff;
+  outline-offset: 2px;
+}
+
 .batch-error,
 .batch-status,
 .task-error {
@@ -591,6 +621,10 @@ h2 {
     justify-content: flex-start;
   }
 
+  .merge-range input {
+    width: 128px;
+  }
+
   .progress-summary__content {
     align-items: flex-start;
     flex-direction: column;
@@ -624,6 +658,15 @@ h2 {
   .task-actions {
     display: grid;
     grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .merge-range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .merge-range input {
     width: 100%;
   }
 

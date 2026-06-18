@@ -26,8 +26,38 @@ jobs:
         with:
           node-version: 22
 
+      - name: Prepare npm
+        run: |
+          echo "Node and npm before changes:"
+          node --version
+          npm --version
+          npm config get registry
+          npm cache verify || npm cache clean --force
+          npm install -g npm@9
+          echo "Node and npm after changes:"
+          node --version
+          npm --version
+          npm config get registry
+
       - name: Install dependencies
-        run: npm ci
+        run: |
+          set -o pipefail
+          npm ci --no-audit --loglevel verbose || {
+            echo "npm ci failed; printing npm debug logs if present"
+            ls -lah /home/runner/.npm/_logs || true
+            for log in /home/runner/.npm/_logs/*.log; do
+              echo "---- ${log} ----"
+              sed -n '1,200p' "${log}" || true
+            done
+            exit 1
+          }
+
+      - name: Upload npm debug logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-debug-logs
+          path: /home/runner/.npm/_logs/*.log
 
       - name: Build
         run: npm run build

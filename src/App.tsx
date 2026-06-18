@@ -6,12 +6,12 @@ import { ProgressSummary } from './components/ProgressSummary';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TaskList } from './components/TaskList';
 import { createBookletPlanForSourcePages, getLogicalSourcePagesFromDocument } from './lib/booklet/pageSource';
-import { buildOutputFileName } from './lib/download/fileNames';
+import { buildOutputFileName, buildZipFileName } from './lib/download/fileNames';
 import { createResultsZip } from './lib/download/zipResults';
 import { createBookletPdf } from './lib/pdf/createBookletPdf';
 import { loadPdfDocumentAllowingPermissionEncryption } from './lib/pdf/loadPdfDocument';
 import { mergePdfs } from './lib/pdf/mergePdfs';
-import { toUserVisiblePdfError } from './lib/pdf/pdfErrors';
+import { toUserVisiblePdfError, UserVisiblePdfError } from './lib/pdf/pdfErrors';
 import { createTasksFromFiles, filterPdfFiles, type RejectedFile } from './lib/tasks/fileIntake';
 import { taskReducer } from './lib/tasks/taskReducer';
 import type { ConversionTask } from './lib/tasks/taskTypes';
@@ -26,6 +26,8 @@ function App() {
   const [zipDownload, setZipDownload] = useState<{ url: string; fileName: string } | null>(null);
   const [isMerging, setIsMerging] = useState(false);
   const [mergedDownload, setMergedDownload] = useState<{ url: string; fileName: string } | null>(null);
+  const [mergeRangeStart, setMergeRangeStart] = useState('1');
+  const [mergeRangeEnd, setMergeRangeEnd] = useState('0');
 
   const counts = useMemo(() => {
     const completed = tasks.filter((task) => task.status === 'completed').length;
@@ -53,6 +55,7 @@ function App() {
 
     if (nextTasks.length > 0) {
       dispatch({ type: 'tasks-added', tasks: nextTasks });
+      setMergeRangeEnd(String(tasks.length + nextTasks.length));
       nextTasks.forEach((task) => {
         void readTaskInfo(task);
       });
@@ -244,7 +247,7 @@ function App() {
       setBatchError(null);
       clearBatchDownloads();
       const zipBlob = await createResultsZip(results);
-      const fileName = 'booklet-results.zip';
+      const fileName = buildZipFileName(results.map((result) => result.fileName));
       const url = URL.createObjectURL(zipBlob);
 
       triggerDownload(url, fileName);
@@ -262,13 +265,16 @@ function App() {
     }
 
     try {
+      const range = getMergeRange(mergeRangeStart, mergeRangeEnd, tasks.length);
+
       setIsMerging(true);
       setBatchError(null);
       clearBatchDownloads();
-      const inputs = await Promise.all(tasks.map(async (task) => new Uint8Array(await task.file.arrayBuffer())));
+      const selectedTasks = tasks.slice(range.start - 1, range.end);
+      const inputs = await Promise.all(selectedTasks.map(async (task) => new Uint8Array(await task.file.arrayBuffer())));
       const mergedBytes = await mergePdfs(inputs);
       const outputBlob = new Blob([mergedBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
-      const fileName = 'merged-pdf.pdf';
+      const fileName = `${range.start}-${range.end}.pdf`;
       const url = URL.createObjectURL(outputBlob);
 
       triggerDownload(url, fileName);
@@ -284,6 +290,8 @@ function App() {
     clearBatchDownloads();
     tasks.forEach(revokeTaskDownload);
     dispatch({ type: 'tasks-cleared' });
+    setMergeRangeStart('1');
+    setMergeRangeEnd('0');
     setRejectedFiles([]);
     setBatchError(null);
   }
@@ -293,6 +301,8 @@ function App() {
     const task = tasks.find((item) => item.id === taskId);
     revokeTaskDownload(task);
     dispatch({ type: 'task-removed', id: taskId });
+    const nextCount = Math.max(0, tasks.length - 1);
+    setMergeRangeEnd(String(nextCount));
   }
 
   function clearZipDownload() {
@@ -393,6 +403,29 @@ function App() {
             </div>
           </div>
 
+          <div className="merge-range" aria-label="PDF 合并范围">
+            <label htmlFor="merge-range-start">
+              起始序号
+              <input
+                id="merge-range-start"
+                min={1}
+                type="number"
+                value={mergeRangeStart}
+                onChange={(event) => setMergeRangeStart(event.target.value)}
+              />
+            </label>
+            <label htmlFor="merge-range-end">
+              结束序号
+              <input
+                id="merge-range-end"
+                min={1}
+                type="number"
+                value={mergeRangeEnd}
+                onChange={(event) => setMergeRangeEnd(event.target.value)}
+              />
+            </label>
+          </div>
+
           {batchError ? <p className="batch-error">{batchError}</p> : null}
           {isMerging ? <p className="batch-status">正在合并 PDF...</p> : null}
           {mergedDownload ? (
@@ -440,6 +473,25 @@ function revokeTaskDownload(task: ConversionTask | undefined) {
   if (task?.downloadUrl) {
     URL.revokeObjectURL(task.downloadUrl);
   }
+}
+
+function getMergeRange(startValue: string, endValue: string, taskCount: number): { start: number; end: number } {
+  const start = Number(startValue);
+  const end = Number(endValue);
+
+  if (!Number.isInteger(start) || start < 1) {
+    throw new UserVisiblePdfError('起始序号必须大于等于 1。');
+  }
+
+  if (!Number.isInteger(end) || end < start) {
+    throw new UserVisiblePdfError('结束序号必须大于等于起始序号。');
+  }
+
+  if (end > taskCount) {
+    throw new UserVisiblePdfError('结束序号不能超过当前文件数量。');
+  }
+
+  return { start, end };
 }
 
 function getReadableErrorMessage(error: unknown): string {

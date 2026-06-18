@@ -18,6 +18,7 @@ vi.mock('./lib/pdf/renderThumbnails', () => ({
 describe('App', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   beforeEach(() => {
@@ -255,6 +256,8 @@ describe('App', () => {
 
   it('shows a zip fallback link and clears it when the task is removed', async () => {
     const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-06-18T14:32:05'));
     render(<App />);
 
     await addAndConvertPdfTask(user);
@@ -263,7 +266,7 @@ describe('App', () => {
 
     const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
     expect(fallbackLink).toHaveAttribute('href', 'blob:mock-download');
-    expect(fallbackLink).toHaveAttribute('download', 'booklet-results.zip');
+    expect(fallbackLink).toHaveAttribute('download', 'story-booklet-0618-143205.zip');
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
 
     const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
@@ -307,8 +310,73 @@ describe('App', () => {
 
     const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
     expect(fallbackLink).toHaveAttribute('href', 'blob:mock-download');
-    expect(fallbackLink).toHaveAttribute('download', 'merged-pdf.pdf');
+    expect(fallbackLink).toHaveAttribute('download', '1-2.pdf');
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+  });
+
+  it('merges only the selected list-number range and names the output after the range', async () => {
+    const user = userEvent.setup();
+    const mergedBytes = await createSamplePdf(2);
+    const mergeSpy = vi.spyOn(mergePdfsModule, 'mergePdfs').mockResolvedValue(mergedBytes);
+    render(<App />);
+
+    const firstBytes = await createSamplePdf(1);
+    const secondBytes = await createSamplePdf(2);
+    const thirdBytes = await createSamplePdf(3);
+    const firstPdf = new File([firstBytes], 'first.pdf', { type: 'application/pdf' });
+    const secondPdf = new File([secondBytes], 'second.pdf', { type: 'application/pdf' });
+    const thirdPdf = new File([thirdBytes], 'third.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [firstPdf, secondPdf, thirdPdf],
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'third.pdf' })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('起始序号'));
+    await user.type(screen.getByLabelText('起始序号'), '2');
+    await user.clear(screen.getByLabelText('结束序号'));
+    await user.type(screen.getByLabelText('结束序号'), '3');
+    await user.click(screen.getByRole('button', { name: '合并 PDF' }));
+
+    await waitFor(() => {
+      expect(mergeSpy).toHaveBeenCalledTimes(1);
+    });
+    const [mergeInputs] = mergeSpy.mock.calls[0];
+    expect(mergeInputs).toHaveLength(2);
+    expect(new Uint8Array(mergeInputs[0])).toEqual(secondBytes);
+    expect(new Uint8Array(mergeInputs[1])).toEqual(thirdBytes);
+
+    const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
+    expect(fallbackLink).toHaveAttribute('download', '2-3.pdf');
+  });
+
+  it('shows a readable error when the merge range exceeds the current list', async () => {
+    const user = userEvent.setup();
+    const mergeSpy = vi.spyOn(mergePdfsModule, 'mergePdfs');
+    render(<App />);
+
+    const firstBytes = await createSamplePdf(1);
+    const secondBytes = await createSamplePdf(2);
+    const firstPdf = new File([firstBytes], 'first.pdf', { type: 'application/pdf' });
+    const secondPdf = new File([secondBytes], 'second.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [firstPdf, secondPdf],
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'second.pdf' })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('结束序号'));
+    await user.type(screen.getByLabelText('结束序号'), '3');
+    await user.click(screen.getByRole('button', { name: '合并 PDF' }));
+
+    expect(await screen.findByText('结束序号不能超过当前文件数量。')).toBeInTheDocument();
+    expect(mergeSpy).not.toHaveBeenCalled();
   });
 
   it('downloads a completed PDF without rebuilding the output blob', async () => {
