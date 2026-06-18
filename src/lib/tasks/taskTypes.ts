@@ -9,12 +9,15 @@ export interface ConversionTask {
   fileName: string;
   status: TaskStatus;
   settings: BookletSettings;
+  pdfPageCount?: number;
+  logicalPageCount?: number;
   originalPageCount?: number;
   paddingPageCount?: number;
   paddedPageCount?: number;
   outputPageCount?: number;
   plan?: BookletPlan;
-  outputBytes?: Uint8Array;
+  outputBlob?: Blob;
+  downloadUrl?: string;
   outputFileName?: string;
   thumbnails?: PdfThumbnail[];
   errorMessage?: string;

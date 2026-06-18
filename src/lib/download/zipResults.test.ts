@@ -5,8 +5,8 @@ import { createResultsZip } from './zipResults';
 describe('createResultsZip', () => {
   it('creates a zip containing every successful result', async () => {
     const blob = await createResultsZip([
-      { fileName: 'a-booklet.pdf', bytes: new Uint8Array([1, 2, 3]) },
-      { fileName: 'b-booklet.pdf', bytes: new Uint8Array([4, 5, 6]) },
+      { fileName: 'a-booklet.pdf', blob: new Blob([new Uint8Array([1, 2, 3])]) },
+      { fileName: 'b-booklet.pdf', blob: new Blob([new Uint8Array([4, 5, 6])]) },
     ]);
 
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
@@ -24,13 +24,13 @@ describe('createResultsZip', () => {
     const textSecond = new Uint8Array([7]);
 
     const blob = await createResultsZip([
-      { fileName: 'story-booklet.pdf', bytes: first },
-      { fileName: 'story-booklet.pdf', bytes: second },
-      { fileName: 'story-booklet.pdf', bytes: third },
-      { fileName: 'cover', bytes: noExtensionFirst },
-      { fileName: 'cover', bytes: noExtensionSecond },
-      { fileName: 'notes.txt', bytes: textFirst },
-      { fileName: 'notes.txt', bytes: textSecond },
+      { fileName: 'story-booklet.pdf', blob: new Blob([first]) },
+      { fileName: 'story-booklet.pdf', blob: new Blob([second]) },
+      { fileName: 'story-booklet.pdf', blob: new Blob([third]) },
+      { fileName: 'cover', blob: new Blob([noExtensionFirst]) },
+      { fileName: 'cover', blob: new Blob([noExtensionSecond]) },
+      { fileName: 'notes.txt', blob: new Blob([textFirst]) },
+      { fileName: 'notes.txt', blob: new Blob([textSecond]) },
     ]);
 
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());

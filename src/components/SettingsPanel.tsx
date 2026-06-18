@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react';
-import { describePaddingMode, describeScalingMode } from '../lib/booklet/labels';
-import type { BookletSettings, PaddingMode, ScalingMode } from '../types/booklet';
+import { describePaddingMode, describePageSourceMode, describeScalingMode } from '../lib/booklet/labels';
+import type { BookletSettings, PaddingMode, PageSourceMode, ScalingMode } from '../types/booklet';
 
 interface SettingsPanelProps {
   settings: BookletSettings;
@@ -19,6 +19,10 @@ export function SettingsPanel({ settings, disabled = false, onSettingsChange }: 
 
   function handleScalingModeChange(event: ChangeEvent<HTMLSelectElement>) {
     updateSettings({ scalingMode: event.target.value as ScalingMode });
+  }
+
+  function handlePageSourceModeChange(event: ChangeEvent<HTMLSelectElement>) {
+    updateSettings({ pageSourceMode: event.target.value as PageSourceMode });
   }
 
   function handleRotateEvenPagesChange(event: ChangeEvent<HTMLInputElement>) {
@@ -40,6 +44,19 @@ export function SettingsPanel({ settings, disabled = false, onSettingsChange }: 
         <select id="scaling-mode" value={settings.scalingMode} onChange={handleScalingModeChange} disabled={disabled}>
           <option value="fit">{describeScalingMode('fit')}</option>
           <option value="fill">{describeScalingMode('fill')}</option>
+        </select>
+      </div>
+
+      <div className="field-group">
+        <label htmlFor="page-source-mode">页面来源</label>
+        <select
+          id="page-source-mode"
+          value={settings.pageSourceMode}
+          onChange={handlePageSourceModeChange}
+          disabled={disabled}
+        >
+          <option value="pdf-pages">{describePageSourceMode('pdf-pages')}</option>
+          <option value="split-wide-pages">{describePageSourceMode('split-wide-pages')}</option>
         </select>
       </div>
 

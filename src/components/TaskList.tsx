@@ -1,5 +1,5 @@
 import { Download, FileText, Play, Trash2 } from 'lucide-react';
-import { describePaddingMode, describeScalingMode } from '../lib/booklet/labels';
+import { describePaddingMode, describePageSourceMode, describeScalingMode } from '../lib/booklet/labels';
 import type { ConversionTask, TaskStatus } from '../lib/tasks/taskTypes';
 import { PreviewPanel } from './PreviewPanel';
 
@@ -61,7 +61,7 @@ export function TaskList({ tasks, onConvertTask, onDownloadTask, onRemoveTask }:
             <button
               type="button"
               className="button"
-              disabled={!task.outputBytes}
+              disabled={!task.downloadUrl}
               onClick={() => onDownloadTask(task.id)}
             >
               <Download aria-hidden="true" size={16} />
@@ -80,6 +80,12 @@ export function TaskList({ tasks, onConvertTask, onDownloadTask, onRemoveTask }:
 
 function summarizeTask(task: ConversionTask): string {
   if (task.outputPageCount !== undefined) {
+    if (task.settings.pageSourceMode === 'split-wide-pages') {
+      return `PDF ${task.pdfPageCount ?? '-'} 页，书页 ${task.logicalPageCount ?? task.originalPageCount ?? '-'} 页，补白 ${
+        task.paddingPageCount ?? '-'
+      } 页，补白后 ${task.paddedPageCount ?? '-'} 页，输出 ${task.outputPageCount} 页`;
+    }
+
     return `源 ${task.originalPageCount ?? '-'} 页，补白 ${task.paddingPageCount ?? '-'} 页，补白后 ${
       task.paddedPageCount ?? '-'
     } 页，输出 ${task.outputPageCount} 页`;
@@ -94,7 +100,7 @@ function summarizeTask(task: ConversionTask): string {
 
 function describeSettings(task: ConversionTask): string {
   const rotateText = task.settings.rotateEvenPages ? '旋转偶数页' : '不旋转偶数页';
-  return `${describePaddingMode(task.settings.paddingMode)} · ${describeScalingMode(task.settings.scalingMode)} · ${rotateText}`;
+  return `${describePaddingMode(task.settings.paddingMode)} · ${describeScalingMode(task.settings.scalingMode)} · ${describePageSourceMode(task.settings.pageSourceMode)} · ${rotateText}`;
 }
 
 function formatFileSize(bytes: number): string {

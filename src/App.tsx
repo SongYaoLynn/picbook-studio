@@ -2,14 +2,15 @@ import { useMemo, useReducer, useState } from 'react';
 import { Archive, Play, Trash2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { FileDropZone } from './components/FileDropZone';
+import { ProgressSummary } from './components/ProgressSummary';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TaskList } from './components/TaskList';
-import { createBookletPlan } from './lib/booklet/pagination';
+import { createBookletPlanForSourcePages, getLogicalSourcePagesFromDocument } from './lib/booklet/pageSource';
 import { buildOutputFileName } from './lib/download/fileNames';
 import { createResultsZip } from './lib/download/zipResults';
 import { createBookletPdf } from './lib/pdf/createBookletPdf';
+import { loadPdfDocumentAllowingPermissionEncryption } from './lib/pdf/loadPdfDocument';
 import { toUserVisiblePdfError } from './lib/pdf/pdfErrors';
-import { readPdfInfo } from './lib/pdf/readPdfInfo';
 import { createTasksFromFiles, filterPdfFiles, type RejectedFile } from './lib/tasks/fileIntake';
 import { taskReducer } from './lib/tasks/taskReducer';
 import type { ConversionTask } from './lib/tasks/taskTypes';
@@ -32,7 +33,7 @@ function App() {
       completed,
       active,
       failed: tasks.filter((task) => task.status === 'failed').length,
-      downloadable: tasks.filter((task) => task.outputBytes).length,
+      downloadable: tasks.filter((task) => task.downloadUrl).length,
     };
   }, [tasks]);
 
@@ -66,20 +67,26 @@ function App() {
         patch: {
           status: 'reading',
           errorMessage: undefined,
-          outputBytes: undefined,
+          outputBlob: undefined,
+          downloadUrl: undefined,
           outputFileName: undefined,
           thumbnails: undefined,
         },
       });
 
-      const { pageCount } = await readPdfInfo(task.file);
-      const plan = createBookletPlan(pageCount, task.settings);
+      const bytes = new Uint8Array(await task.file.arrayBuffer());
+      const sourceDoc = await loadPdfDocumentAllowingPermissionEncryption(bytes);
+      const pdfPageCount = sourceDoc.getPageCount();
+      const logicalSourcePages = getLogicalSourcePagesFromDocument(sourceDoc, task.settings);
+      const plan = createBookletPlanForSourcePages(logicalSourcePages, task.settings);
 
       dispatch({
         type: 'task-updated',
         id: task.id,
         patch: {
           status: 'ready',
+          pdfPageCount,
+          logicalPageCount: logicalSourcePages.length,
           originalPageCount: plan.originalPageCount,
           paddingPageCount: plan.paddingPageCount,
           paddedPageCount: plan.paddedPageCount,
@@ -93,13 +100,16 @@ function App() {
         id: task.id,
         patch: {
           status: 'failed',
-          errorMessage: getReadableErrorMessage(error),
+          errorMessage: getReadablePdfReadErrorMessage(error),
+          pdfPageCount: undefined,
+          logicalPageCount: undefined,
           originalPageCount: undefined,
           paddingPageCount: undefined,
           paddedPageCount: undefined,
           outputPageCount: undefined,
           plan: undefined,
-          outputBytes: undefined,
+          outputBlob: undefined,
+          downloadUrl: undefined,
           outputFileName: undefined,
           thumbnails: undefined,
         },
@@ -121,28 +131,33 @@ function App() {
     try {
       clearZipDownload();
       setBatchError(null);
+      revokeTaskDownload(task);
       dispatch({
         type: 'task-updated',
         id: task.id,
         patch: {
           status: 'reading',
           errorMessage: undefined,
-          outputBytes: undefined,
+          outputBlob: undefined,
+          downloadUrl: undefined,
           outputFileName: undefined,
           thumbnails: undefined,
         },
       });
 
       const bytes = new Uint8Array(await task.file.arrayBuffer());
-      const sourceDoc = await PDFDocument.load(bytes);
-      const sourcePageCount = sourceDoc.getPageCount();
-      const realPlan = createBookletPlan(sourcePageCount, task.settings);
+      const sourceDoc = await loadPdfDocumentAllowingPermissionEncryption(bytes);
+      const pdfPageCount = sourceDoc.getPageCount();
+      const logicalSourcePages = getLogicalSourcePagesFromDocument(sourceDoc, task.settings);
+      const realPlan = createBookletPlanForSourcePages(logicalSourcePages, task.settings);
 
       dispatch({
         type: 'task-updated',
         id: task.id,
         patch: {
           status: 'converting',
+          pdfPageCount,
+          logicalPageCount: logicalSourcePages.length,
           originalPageCount: realPlan.originalPageCount,
           paddingPageCount: realPlan.paddingPageCount,
           paddedPageCount: realPlan.paddedPageCount,
@@ -156,13 +171,16 @@ function App() {
       const outputPageCount = outputDoc.getPageCount();
       const { renderPdfThumbnails } = await import('./lib/pdf/renderThumbnails');
       const thumbnails = await renderPdfThumbnails(outputBytes, 4);
+      const outputBlob = new Blob([outputBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+      const downloadUrl = URL.createObjectURL(outputBlob);
 
       dispatch({
         type: 'task-updated',
         id: task.id,
         patch: {
           status: 'completed',
-          outputBytes,
+          outputBlob,
+          downloadUrl,
           outputFileName: buildOutputFileName(task.fileName),
           thumbnails,
           outputPageCount,
@@ -175,7 +193,8 @@ function App() {
         patch: {
           status: 'failed',
           errorMessage: getReadableErrorMessage(error),
-          outputBytes: undefined,
+          outputBlob: undefined,
+          downloadUrl: undefined,
           outputFileName: undefined,
           thumbnails: undefined,
         },
@@ -196,11 +215,11 @@ function App() {
   function downloadTask(taskId: string) {
     const task = tasks.find((item) => item.id === taskId);
 
-    if (!task?.outputBytes || !task.outputFileName) {
+    if (!task?.downloadUrl || !task.outputFileName) {
       return;
     }
 
-    downloadBlob(new Blob([toBlobPart(task.outputBytes)], { type: 'application/pdf' }), task.outputFileName);
+    triggerDownload(task.downloadUrl, task.outputFileName);
   }
 
   async function downloadZip() {
@@ -209,12 +228,12 @@ function App() {
     }
 
     const results = tasks
-      .filter((task): task is ConversionTask & { outputBytes: Uint8Array; outputFileName: string } =>
-        Boolean(task.outputBytes && task.outputFileName),
+      .filter((task): task is ConversionTask & { outputBlob: Blob; outputFileName: string } =>
+        Boolean(task.outputBlob && task.outputFileName),
       )
       .map((task) => ({
         fileName: task.outputFileName,
-        bytes: task.outputBytes,
+        blob: task.outputBlob,
       }));
 
     try {
@@ -236,6 +255,7 @@ function App() {
 
   function clearTasks() {
     clearZipDownload();
+    tasks.forEach(revokeTaskDownload);
     dispatch({ type: 'tasks-cleared' });
     setRejectedFiles([]);
     setBatchError(null);
@@ -243,6 +263,8 @@ function App() {
 
   function removeTask(taskId: string) {
     clearZipDownload();
+    const task = tasks.find((item) => item.id === taskId);
+    revokeTaskDownload(task);
     dispatch({ type: 'task-removed', id: taskId });
   }
 
@@ -264,6 +286,8 @@ function App() {
           <h1>绘本小册子转换器</h1>
         </div>
       </header>
+
+      <ProgressSummary total={counts.total} completed={counts.completed} active={counts.active} failed={counts.failed} />
 
       <div className="tool-layout">
         <aside className="tool-sidebar" aria-label="工具设置">
@@ -341,13 +365,6 @@ function App() {
   );
 }
 
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-
-  triggerDownload(url, fileName);
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 function triggerDownload(url: string, fileName: string) {
   const link = document.createElement('a');
 
@@ -359,12 +376,18 @@ function triggerDownload(url: string, fileName: string) {
   link.remove();
 }
 
-function toBlobPart(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+function revokeTaskDownload(task: ConversionTask | undefined) {
+  if (task?.downloadUrl) {
+    URL.revokeObjectURL(task.downloadUrl);
+  }
 }
 
 function getReadableErrorMessage(error: unknown): string {
   return toUserVisiblePdfError(error, '处理失败，请重试。').message;
+}
+
+function getReadablePdfReadErrorMessage(error: unknown): string {
+  return toUserVisiblePdfError(error).message;
 }
 
 export default App;

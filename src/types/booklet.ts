@@ -1,11 +1,13 @@
 export type PaddingMode = 'auto' | 'strict';
 export type ScalingMode = 'fit' | 'fill';
+export type PageSourceMode = 'pdf-pages' | 'split-wide-pages';
 
 export interface BookletSettings {
   paper: 'a4';
   orientation: 'landscape';
   paddingMode: PaddingMode;
   scalingMode: ScalingMode;
+  pageSourceMode: PageSourceMode;
   rotateEvenPages: boolean;
 }
 
@@ -34,5 +36,6 @@ export const defaultBookletSettings: BookletSettings = {
   orientation: 'landscape',
   paddingMode: 'auto',
   scalingMode: 'fit',
+  pageSourceMode: 'pdf-pages',
   rotateEvenPages: true,
 };

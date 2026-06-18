@@ -47,3 +47,20 @@ export async function createSamplePdfWithBlankPage(): Promise<Uint8Array<ArrayBu
 
   return new Uint8Array(await doc.save());
 }
+
+export async function createSampleMixedSpreadPdf(): Promise<Uint8Array<ArrayBuffer>> {
+  const doc = await PDFDocument.create();
+
+  const firstSpread = doc.addPage([800, 500]);
+  firstSpread.drawText('Back', { x: 60, y: 430, size: 28, color: rgb(0.1, 0.1, 0.1) });
+  firstSpread.drawText('Cover', { x: 460, y: 430, size: 28, color: rgb(0.1, 0.1, 0.1) });
+
+  const titlePage = doc.addPage([300, 500]);
+  titlePage.drawText('Title', { x: 80, y: 430, size: 28, color: rgb(0.1, 0.1, 0.1) });
+
+  const bodySpread = doc.addPage([800, 500]);
+  bodySpread.drawText('Page 2', { x: 60, y: 430, size: 28, color: rgb(0.1, 0.1, 0.1) });
+  bodySpread.drawText('Page 3', { x: 460, y: 430, size: 28, color: rgb(0.1, 0.1, 0.1) });
+
+  return new Uint8Array(await doc.save());
+}

@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import * as createBookletPdfModule from './lib/pdf/createBookletPdf';
-import { createSamplePdf } from './test/samplePdf';
+import { createSampleMixedSpreadPdf, createSamplePdf } from './test/samplePdf';
 
 vi.mock('./lib/pdf/renderThumbnails', () => ({
   renderPdfThumbnails: vi.fn(async () => [
@@ -15,6 +15,10 @@ vi.mock('./lib/pdf/renderThumbnails', () => ({
 }));
 
 describe('App', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.restoreAllMocks();
     Object.defineProperty(URL, 'createObjectURL', {
@@ -37,6 +41,9 @@ describe('App', () => {
     expect(screen.getByRole('option', { name: '自动补白到 4 的倍数' })).toBeInTheDocument();
     expect(screen.getByLabelText('缩放模式')).toHaveValue('fit');
     expect(screen.getByRole('option', { name: '适配完整页面，不裁切' })).toBeInTheDocument();
+    expect(screen.getByLabelText('页面来源')).toHaveValue('pdf-pages');
+    expect(screen.getByRole('option', { name: '按 PDF 页面处理' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '宽页拆成左右书页' })).toBeInTheDocument();
     expect(screen.getByLabelText('偶数输出页旋转 180 度')).toBeChecked();
   });
 
@@ -46,15 +53,19 @@ describe('App', () => {
 
     await user.selectOptions(screen.getByLabelText('补白模式'), 'strict');
     await user.selectOptions(screen.getByLabelText('缩放模式'), 'fill');
+    await user.selectOptions(screen.getByLabelText('页面来源'), 'split-wide-pages');
     await user.click(screen.getByLabelText('偶数输出页旋转 180 度'));
 
     expect(screen.getByLabelText('补白模式')).toHaveValue('strict');
     expect(screen.getByLabelText('缩放模式')).toHaveValue('fill');
+    expect(screen.getByLabelText('页面来源')).toHaveValue('split-wide-pages');
     expect(screen.getByLabelText('偶数输出页旋转 180 度')).not.toBeChecked();
   });
 
-  it('adds dropped PDFs and reports skipped files', () => {
+  it('adds dropped PDFs and reports skipped files', async () => {
     render(<App />);
+
+    expect(screen.queryByLabelText('批量转换进度')).not.toBeInTheDocument();
 
     const pdf = new File(['pdf'], 'story.pdf', { type: 'application/pdf' });
     const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
@@ -66,8 +77,10 @@ describe('App', () => {
     });
 
     expect(screen.getByText('story.pdf')).toBeInTheDocument();
-    expect(screen.getByText(/1 个任务/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText('转换任务')).getByText(/1 个任务/)).toBeInTheDocument();
     expect(screen.getByText(/notes.txt/)).toBeInTheDocument();
+    expect(screen.getByLabelText('批量转换进度')).toBeInTheDocument();
+    expect(await screen.findByText('文件无法读取，可能已损坏或受密码保护。')).toBeInTheDocument();
   });
 
   it('reads imported PDF info and shows the full preview summary before conversion', async () => {
@@ -88,7 +101,30 @@ describe('App', () => {
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('A4 横向');
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('自动补白到 4 的倍数');
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('适配完整页面，不裁切');
+    expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('按 PDF 页面处理');
     expect(screen.getByLabelText('story.pdf 页面摘要')).toHaveTextContent('已开启');
+  });
+
+  it('summarizes mixed single/spread PDFs by logical book pages when wide-page splitting is enabled', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(screen.getByLabelText('页面来源'), 'split-wide-pages');
+
+    const pdfBytes = await createSampleMixedSpreadPdf();
+    const pdf = new File([pdfBytes], 'waking-up.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('待转换')).toBeInTheDocument();
+    expect(screen.getByText('PDF 3 页，书页 5 页，补白 3 页，补白后 8 页，输出 4 页')).toBeInTheDocument();
+    expect(screen.getByLabelText('waking-up.pdf 页面摘要')).toHaveTextContent('PDF 页数3 页');
+    expect(screen.getByLabelText('waking-up.pdf 页面摘要')).toHaveTextContent('书页数5 页');
+    expect(screen.getByLabelText('waking-up.pdf 页面摘要')).toHaveTextContent('宽页拆成左右书页');
   });
 
   it('recomputes an imported task summary when global settings change', async () => {
@@ -146,6 +182,7 @@ describe('App', () => {
       expect(screen.getByLabelText('补白模式')).toBeDisabled();
     });
     expect(screen.getByLabelText('缩放模式')).toBeDisabled();
+    expect(screen.getByLabelText('页面来源')).toBeDisabled();
     expect(screen.getByLabelText('偶数输出页旋转 180 度')).toBeDisabled();
 
     resolveConversion(outputBytes);
@@ -153,6 +190,51 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('补白模式')).not.toBeDisabled();
     });
+  });
+
+  it('keeps sticky batch progress visible during conversion and announces success', async () => {
+    const user = userEvent.setup();
+    const outputBytes = await createSamplePdf(8);
+    let resolveConversion: (bytes: Uint8Array) => void = () => {};
+    const conversionPromise = new Promise<Uint8Array>((resolve) => {
+      resolveConversion = resolve;
+    });
+    vi.spyOn(createBookletPdfModule, 'createBookletPdf').mockReturnValue(conversionPromise);
+
+    render(<App />);
+
+    expect(screen.queryByLabelText('批量转换进度')).not.toBeInTheDocument();
+
+    const pdfBytes = await createSamplePdf(8);
+    const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('待转换')).toBeInTheDocument();
+
+    const progressSummary = screen.getByLabelText('批量转换进度');
+    expect(progressSummary).toBeInTheDocument();
+    expect(within(progressSummary).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+
+    const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+    expect(taskCard).not.toBeNull();
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '转换' }));
+
+    await waitFor(() => {
+      expect(within(progressSummary).getByRole('status')).toHaveTextContent('正在处理');
+    });
+    expect(within(progressSummary).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+
+    resolveConversion(outputBytes);
+
+    await waitFor(() => {
+      expect(within(progressSummary).getByRole('status')).toHaveTextContent('全部转换完成');
+    });
+    expect(within(progressSummary).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
 
   it('labels failed tasks as retryable and maps unreadable PDFs to readable errors', async () => {
@@ -190,6 +272,60 @@ describe('App', () => {
 
     expect(screen.queryByRole('heading', { name: 'story.pdf' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '如果没有自动下载，请点击这里' })).not.toBeInTheDocument();
+  });
+
+  it('downloads a completed PDF without rebuilding the output blob', async () => {
+    const user = userEvent.setup();
+    const outputBytes = await createSamplePdf(8);
+    vi.spyOn(createBookletPdfModule, 'createBookletPdf').mockResolvedValue(outputBytes);
+    render(<App />);
+
+    const pdfBytes = await createSamplePdf(8);
+    const pdf = new File([pdfBytes], 'story.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [pdf],
+      },
+    });
+
+    expect(await screen.findByText('待转换')).toBeInTheDocument();
+
+    const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+    expect(taskCard).not.toBeNull();
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '转换' }));
+
+    expect(await screen.findByText('已完成')).toBeInTheDocument();
+
+    const OriginalBlob = Blob;
+    const blobSpy = vi.fn(function BlobMock(blobParts?: BlobPart[], options?: BlobPropertyBag) {
+      return new OriginalBlob(blobParts, options);
+    });
+    vi.stubGlobal('Blob', blobSpy as unknown as typeof Blob);
+
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '下载' }));
+
+    expect(blobSpy).not.toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+  });
+
+  it('keeps a completed PDF download URL alive until the task is removed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await addAndConvertPdfTask(user);
+
+    const revokeSpy = vi.mocked(URL.revokeObjectURL);
+    const taskCard = screen.getByRole('heading', { name: 'story.pdf' }).closest('article');
+    expect(taskCard).not.toBeNull();
+
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '下载' }));
+
+    expect(revokeSpy).not.toHaveBeenCalledWith('blob:mock-download');
+
+    await user.click(within(taskCard as HTMLElement).getByRole('button', { name: '移除' }));
+
+    expect(revokeSpy).toHaveBeenCalledWith('blob:mock-download');
   });
 });
 

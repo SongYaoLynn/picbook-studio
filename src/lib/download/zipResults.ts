@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 
 export interface ZipResultInput {
   fileName: string;
-  bytes: Uint8Array;
+  blob: Blob;
 }
 
 function appendDuplicateSuffix(fileName: string, suffix: number): string {
@@ -42,7 +42,7 @@ export async function createResultsZip(results: ZipResultInput[]): Promise<Blob>
   const usedFileNames = new Set<string>();
 
   for (const result of results) {
-    zip.file(getUniqueZipFileName(result.fileName, usedFileNames), result.bytes);
+    zip.file(getUniqueZipFileName(result.fileName, usedFileNames), result.blob);
   }
 
   return zip.generateAsync({ type: 'blob' });

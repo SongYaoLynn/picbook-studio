@@ -256,6 +256,97 @@ h2 {
   gap: 14px;
 }
 
+.progress-summary {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  color: #1f2933;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #d7dde5;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(22, 32, 44, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.progress-summary__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.progress-summary__status,
+.progress-summary__counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.progress-summary__status {
+  color: #16202c;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.progress-summary__status svg {
+  flex: 0 0 auto;
+  color: #2366b8;
+}
+
+.progress-summary__counts {
+  justify-content: flex-end;
+  color: #607083;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.progress-summary__bar {
+  height: 8px;
+  overflow: hidden;
+  background: #e5ebf2;
+  border-radius: 999px;
+}
+
+.progress-summary__bar span {
+  display: block;
+  height: 100%;
+  background: #2366b8;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.progress-summary--success {
+  border-color: #b7dfc5;
+}
+
+.progress-summary--success .progress-summary__status svg,
+.progress-summary--success .progress-summary__status strong {
+  color: #1d6b40;
+}
+
+.progress-summary--success .progress-summary__bar span {
+  background: #2f8f55;
+}
+
+.progress-summary--danger {
+  border-color: #f0c0c0;
+}
+
+.progress-summary--danger .progress-summary__status svg,
+.progress-summary--danger .progress-summary__status strong {
+  color: #9b2c2c;
+}
+
+.progress-summary--danger .progress-summary__bar span {
+  background: #c94a4a;
+}
+
 .batch-bar {
   display: flex;
   align-items: center;
@@ -497,6 +588,15 @@ h2 {
 
   .batch-actions,
   .task-actions {
+    justify-content: flex-start;
+  }
+
+  .progress-summary__content {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .progress-summary__counts {
     justify-content: flex-start;
   }
 }

@@ -34,7 +34,8 @@ function applySettingsToOpenTask(task: ConversionTask, settings: BookletSettings
   const clearedTask = {
     ...task,
     settings,
-    outputBytes: undefined,
+    outputBlob: undefined,
+    downloadUrl: undefined,
     outputFileName: undefined,
     thumbnails: undefined,
     errorMessage: undefined,
@@ -44,6 +45,8 @@ function applySettingsToOpenTask(task: ConversionTask, settings: BookletSettings
     return {
       ...clearedTask,
       status: 'pending',
+      pdfPageCount: undefined,
+      logicalPageCount: undefined,
       originalPageCount: undefined,
       paddingPageCount: undefined,
       paddedPageCount: undefined,
@@ -53,11 +56,13 @@ function applySettingsToOpenTask(task: ConversionTask, settings: BookletSettings
   }
 
   try {
-    const plan = createBookletPlan(task.originalPageCount, settings);
+    const sourcePageCount = task.logicalPageCount ?? task.originalPageCount;
+    const plan = createBookletPlan(sourcePageCount, settings);
 
     return {
       ...clearedTask,
       status: 'ready',
+      logicalPageCount: sourcePageCount,
       originalPageCount: plan.originalPageCount,
       paddingPageCount: plan.paddingPageCount,
       paddedPageCount: plan.paddedPageCount,
@@ -68,6 +73,7 @@ function applySettingsToOpenTask(task: ConversionTask, settings: BookletSettings
     return {
       ...clearedTask,
       status: 'failed',
+      logicalPageCount: task.logicalPageCount,
       paddingPageCount: undefined,
       paddedPageCount: undefined,
       outputPageCount: undefined,

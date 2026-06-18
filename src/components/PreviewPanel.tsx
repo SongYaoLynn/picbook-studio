@@ -1,5 +1,10 @@
 import type { ConversionTask } from '../lib/tasks/taskTypes';
-import { describePaddingMode, describeRotationSetting, describeScalingMode } from '../lib/booklet/labels';
+import {
+  describePaddingMode,
+  describePageSourceMode,
+  describeRotationSetting,
+  describeScalingMode,
+} from '../lib/booklet/labels';
 
 interface PreviewPanelProps {
   task: ConversionTask;
@@ -25,7 +30,11 @@ export function PreviewPanel({ task }: PreviewPanelProps) {
             <dd>{task.fileName}</dd>
           </div>
           <div>
-            <dt>原始页数</dt>
+            <dt>PDF 页数</dt>
+            <dd>{formatPageCount(task.pdfPageCount ?? task.originalPageCount)}</dd>
+          </div>
+          <div>
+            <dt>书页数</dt>
             <dd>{formatPageCount(task.originalPageCount)}</dd>
           </div>
           <div>
@@ -51,6 +60,10 @@ export function PreviewPanel({ task }: PreviewPanelProps) {
           <div>
             <dt>缩放模式</dt>
             <dd>{describeScalingMode(task.settings.scalingMode)}</dd>
+          </div>
+          <div>
+            <dt>页面来源</dt>
+            <dd>{describePageSourceMode(task.settings.pageSourceMode)}</dd>
           </div>
           <div>
             <dt>偶数页旋转</dt>
