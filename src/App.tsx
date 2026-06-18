@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useState } from 'react';
-import { Archive, Play, Trash2 } from 'lucide-react';
+import { Archive, Merge, Play, Trash2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { FileDropZone } from './components/FileDropZone';
 import { ProgressSummary } from './components/ProgressSummary';
@@ -10,6 +10,7 @@ import { buildOutputFileName } from './lib/download/fileNames';
 import { createResultsZip } from './lib/download/zipResults';
 import { createBookletPdf } from './lib/pdf/createBookletPdf';
 import { loadPdfDocumentAllowingPermissionEncryption } from './lib/pdf/loadPdfDocument';
+import { mergePdfs } from './lib/pdf/mergePdfs';
 import { toUserVisiblePdfError } from './lib/pdf/pdfErrors';
 import { createTasksFromFiles, filterPdfFiles, type RejectedFile } from './lib/tasks/fileIntake';
 import { taskReducer } from './lib/tasks/taskReducer';
@@ -23,6 +24,8 @@ function App() {
   const [batchError, setBatchError] = useState<string | null>(null);
   const [isZipGenerating, setIsZipGenerating] = useState(false);
   const [zipDownload, setZipDownload] = useState<{ url: string; fileName: string } | null>(null);
+  const [isMerging, setIsMerging] = useState(false);
+  const [mergedDownload, setMergedDownload] = useState<{ url: string; fileName: string } | null>(null);
 
   const counts = useMemo(() => {
     const completed = tasks.filter((task) => task.status === 'completed').length;
@@ -38,13 +41,13 @@ function App() {
   }, [tasks]);
 
   function handleSettingsChange(nextSettings: BookletSettings) {
-    clearZipDownload();
+    clearBatchDownloads();
     setSettings(nextSettings);
     dispatch({ type: 'settings-applied-to-open-tasks', settings: nextSettings });
   }
 
   function handleFilesSelected(files: File[]) {
-    clearZipDownload();
+    clearBatchDownloads();
     const filtered = filterPdfFiles(files);
     const nextTasks = createTasksFromFiles(filtered.accepted, settings);
 
@@ -129,7 +132,7 @@ function App() {
 
   async function convertTask(task: ConversionTask) {
     try {
-      clearZipDownload();
+      clearBatchDownloads();
       setBatchError(null);
       revokeTaskDownload(task);
       dispatch({
@@ -239,7 +242,7 @@ function App() {
     try {
       setIsZipGenerating(true);
       setBatchError(null);
-      clearZipDownload();
+      clearBatchDownloads();
       const zipBlob = await createResultsZip(results);
       const fileName = 'booklet-results.zip';
       const url = URL.createObjectURL(zipBlob);
@@ -253,8 +256,32 @@ function App() {
     }
   }
 
+  async function mergeAllTasks() {
+    if (isMerging) {
+      return;
+    }
+
+    try {
+      setIsMerging(true);
+      setBatchError(null);
+      clearBatchDownloads();
+      const inputs = await Promise.all(tasks.map(async (task) => new Uint8Array(await task.file.arrayBuffer())));
+      const mergedBytes = await mergePdfs(inputs);
+      const outputBlob = new Blob([mergedBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+      const fileName = 'merged-pdf.pdf';
+      const url = URL.createObjectURL(outputBlob);
+
+      triggerDownload(url, fileName);
+      setMergedDownload({ url, fileName });
+    } catch (error) {
+      setBatchError(getReadableErrorMessage(error));
+    } finally {
+      setIsMerging(false);
+    }
+  }
+
   function clearTasks() {
-    clearZipDownload();
+    clearBatchDownloads();
     tasks.forEach(revokeTaskDownload);
     dispatch({ type: 'tasks-cleared' });
     setRejectedFiles([]);
@@ -262,7 +289,7 @@ function App() {
   }
 
   function removeTask(taskId: string) {
-    clearZipDownload();
+    clearBatchDownloads();
     const task = tasks.find((item) => item.id === taskId);
     revokeTaskDownload(task);
     dispatch({ type: 'task-removed', id: taskId });
@@ -276,6 +303,21 @@ function App() {
 
       return null;
     });
+  }
+
+  function clearMergedDownload() {
+    setMergedDownload((previousDownload) => {
+      if (previousDownload) {
+        URL.revokeObjectURL(previousDownload.url);
+      }
+
+      return null;
+    });
+  }
+
+  function clearBatchDownloads() {
+    clearZipDownload();
+    clearMergedDownload();
   }
 
   return (
@@ -329,6 +371,15 @@ function App() {
               <button
                 type="button"
                 className="button"
+                disabled={counts.total === 0 || counts.active > 0 || isMerging}
+                onClick={mergeAllTasks}
+              >
+                <Merge aria-hidden="true" size={16} />
+                {isMerging ? '合并中...' : '合并 PDF'}
+              </button>
+              <button
+                type="button"
+                className="button"
                 disabled={counts.downloadable === 0 || isZipGenerating}
                 onClick={downloadZip}
               >
@@ -343,6 +394,15 @@ function App() {
           </div>
 
           {batchError ? <p className="batch-error">{batchError}</p> : null}
+          {isMerging ? <p className="batch-status">正在合并 PDF...</p> : null}
+          {mergedDownload ? (
+            <p className="batch-status">
+              PDF 已合并。
+              <a href={mergedDownload.url} download={mergedDownload.fileName}>
+                如果没有自动下载，请点击这里
+              </a>
+            </p>
+          ) : null}
           {isZipGenerating ? <p className="batch-status">正在生成 ZIP...</p> : null}
           {zipDownload ? (
             <p className="batch-status">

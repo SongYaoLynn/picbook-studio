@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import * as createBookletPdfModule from './lib/pdf/createBookletPdf';
+import * as mergePdfsModule from './lib/pdf/mergePdfs';
 import { createSampleMixedSpreadPdf, createSamplePdf } from './test/samplePdf';
 
 vi.mock('./lib/pdf/renderThumbnails', () => ({
@@ -272,6 +273,42 @@ describe('App', () => {
 
     expect(screen.queryByRole('heading', { name: 'story.pdf' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '如果没有自动下载，请点击这里' })).not.toBeInTheDocument();
+  });
+
+  it('merges imported PDFs in list order and shows a fallback link', async () => {
+    const user = userEvent.setup();
+    const mergedBytes = await createSamplePdf(3);
+    const mergeSpy = vi.spyOn(mergePdfsModule, 'mergePdfs').mockResolvedValue(mergedBytes);
+    render(<App />);
+
+    const firstBytes = await createSamplePdf(1);
+    const secondBytes = await createSamplePdf(2);
+    const firstPdf = new File([firstBytes], 'first.pdf', { type: 'application/pdf' });
+    const secondPdf = new File([secondBytes], 'second.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [firstPdf, secondPdf],
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'first.pdf' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'second.pdf' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '合并 PDF' }));
+
+    await waitFor(() => {
+      expect(mergeSpy).toHaveBeenCalledTimes(1);
+    });
+    const [mergeInputs] = mergeSpy.mock.calls[0];
+    expect(mergeInputs).toHaveLength(2);
+    expect(new Uint8Array(mergeInputs[0])).toEqual(firstBytes);
+    expect(new Uint8Array(mergeInputs[1])).toEqual(secondBytes);
+
+    const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
+    expect(fallbackLink).toHaveAttribute('href', 'blob:mock-download');
+    expect(fallbackLink).toHaveAttribute('download', 'merged-pdf.pdf');
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
   });
 
   it('downloads a completed PDF without rebuilding the output blob', async () => {

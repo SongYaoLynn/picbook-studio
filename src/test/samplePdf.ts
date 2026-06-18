@@ -48,6 +48,24 @@ export async function createSamplePdfWithBlankPage(): Promise<Uint8Array<ArrayBu
   return new Uint8Array(await doc.save());
 }
 
+export async function createSamplePdfWithPageSizes(
+  pageSizes: Array<[number, number]>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const doc = await PDFDocument.create();
+
+  pageSizes.forEach(([width, height], index) => {
+    const page = doc.addPage([width, height]);
+    page.drawText(`Sized page ${index + 1}`, {
+      x: 40,
+      y: Math.max(40, height - 70),
+      size: 24,
+      color: rgb(0.1, 0.1, 0.1),
+    });
+  });
+
+  return new Uint8Array(await doc.save());
+}
+
 export async function createSampleMixedSpreadPdf(): Promise<Uint8Array<ArrayBuffer>> {
   const doc = await PDFDocument.create();
 
