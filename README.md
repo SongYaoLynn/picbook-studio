@@ -31,3 +31,31 @@ npm run test
 npm run lint
 npm run build
 ```
+
+## 在线期刊归档实验工具
+
+> 仅用于归档你已经能在浏览器中正常预览、且有权访问的期刊页面资源。不要用它绕过登录、付费、密码、防盗链或其他访问控制。
+
+安装依赖后可运行：
+
+```bash
+npm run fetch-magazine -- "https://example.com/flipviewerxpress.html?page=0" --out downloads/期刊名称.pdf
+```
+
+常用参数：
+
+- `--out downloads/name.pdf`：指定输出 PDF 名称；工具会在同级目录创建 `name/` 保存原图和 `manifest.json`。
+- `--name name`：指定归档目录和 PDF 基础名称。
+- `--max-pages 120`：限制最多解析的页数，默认 `300`。
+- `--headful`：显示浏览器窗口，便于手动观察加载过程。
+- `--resume`：复用已有 `manifest.json`，跳过已下载页面。
+
+输出结构：
+
+```text
+downloads/name/
+  manifest.json
+  pages/001.jpg
+  pages/002.jpg
+  name.pdf
+```
