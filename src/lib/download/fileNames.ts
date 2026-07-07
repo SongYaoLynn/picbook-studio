@@ -21,6 +21,23 @@ export function buildZipFileName(outputFileNames: string[], downloadedAt = new D
   return `${truncateBaseName(sourceBaseName)}等${outputFileNames.length}个-booklets-${timestamp}.zip`;
 }
 
+export function buildMergedPdfFileName(outputFileNames: string[], mergedAt = new Date()): string {
+  const firstBaseName = cleanFileNameBase(removeExtension(outputFileNames[0] ?? ''));
+  const timestamp = formatDownloadTimestamp(mergedAt);
+
+  if (!firstBaseName) {
+    return `booklet-results-merged-${timestamp}.pdf`;
+  }
+
+  const sourceBaseName = truncateBaseName(removeBookletSuffix(firstBaseName));
+
+  if (outputFileNames.length === 1) {
+    return `${sourceBaseName}-merged-${timestamp}.pdf`;
+  }
+
+  return `${sourceBaseName}等${outputFileNames.length}个-merged-${timestamp}.pdf`;
+}
+
 const ZIP_BASE_NAME_MAX_LENGTH = 21;
 
 function removeExtension(fileName: string): string {

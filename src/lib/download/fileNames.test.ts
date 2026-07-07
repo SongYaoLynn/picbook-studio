@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOutputFileName, buildZipFileName } from './fileNames';
+import { buildMergedPdfFileName, buildOutputFileName, buildZipFileName } from './fileNames';
 
 describe('buildOutputFileName', () => {
   it('adds a booklet suffix before the extension', () => {
@@ -51,5 +51,38 @@ describe('buildZipFileName', () => {
     expect(buildZipFileName(['story:/chapter*1?-booklet.pdf'], downloadedAt)).toBe(
       'story-chapter-1-booklet-0618-143205.zip',
     );
+  });
+});
+
+describe('buildMergedPdfFileName', () => {
+  const downloadedAt = new Date('2026-07-06T10:11:12');
+
+  it('uses the source PDF name for a single merged result with a short timestamp', () => {
+    expect(buildMergedPdfFileName(['story-booklet.pdf'], downloadedAt)).toBe('story-merged-0706-101112.pdf');
+  });
+
+  it('uses the first source PDF name and result count for multiple merged results', () => {
+    expect(buildMergedPdfFileName(['story-booklet.pdf', 'cover-booklet.pdf'], downloadedAt)).toBe(
+      'story等2个-merged-0706-101112.pdf',
+    );
+  });
+
+  it('falls back when no result file names are available', () => {
+    expect(buildMergedPdfFileName([], downloadedAt)).toBe('booklet-results-merged-0706-101112.pdf');
+  });
+
+  it('removes characters that are unsafe in downloaded file names', () => {
+    expect(buildMergedPdfFileName(['story:/chapter*1?-booklet.pdf'], downloadedAt)).toBe(
+      'story-chapter-1-merged-0706-101112.pdf',
+    );
+  });
+
+  it('keeps generated merged PDF names short', () => {
+    expect(
+      buildMergedPdfFileName(
+        ['A very very long picture book title that should not take over downloads-booklet.pdf'],
+        downloadedAt,
+      ),
+    ).toBe('A very very long pict-merged-0706-101112.pdf');
   });
 });

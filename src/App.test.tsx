@@ -379,6 +379,55 @@ describe('App', () => {
     expect(mergeSpy).not.toHaveBeenCalled();
   });
 
+  it('merges completed converted PDFs in task order and shows a fallback link', async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-07-06T10:11:12'));
+    const firstOutputBytes = await createSamplePdf(4);
+    const secondOutputBytes = await createSamplePdf(6);
+    const mergedBytes = await createSamplePdf(10);
+    vi.spyOn(createBookletPdfModule, 'createBookletPdf')
+      .mockResolvedValueOnce(firstOutputBytes)
+      .mockResolvedValueOnce(secondOutputBytes);
+    const mergeSpy = vi.spyOn(mergePdfsModule, 'mergePdfs').mockResolvedValue(mergedBytes);
+    render(<App />);
+
+    const firstInputBytes = await createSamplePdf(1);
+    const secondInputBytes = await createSamplePdf(2);
+    const firstPdf = new File([firstInputBytes], 'first.pdf', { type: 'application/pdf' });
+    const secondPdf = new File([secondInputBytes], 'second.pdf', { type: 'application/pdf' });
+
+    fireEvent.drop(screen.getByLabelText('PDF 文件拖放区'), {
+      dataTransfer: {
+        files: [firstPdf, secondPdf],
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'first.pdf' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'second.pdf' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '全部转换' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('已完成')).toHaveLength(2);
+    });
+
+    await user.click(screen.getByRole('button', { name: '合并转换结果' }));
+
+    await waitFor(() => {
+      expect(mergeSpy).toHaveBeenCalledTimes(1);
+    });
+    const [mergeInputs] = mergeSpy.mock.calls[0];
+    expect(mergeInputs).toHaveLength(2);
+    expect(new Uint8Array(mergeInputs[0])).toEqual(firstOutputBytes);
+    expect(new Uint8Array(mergeInputs[1])).toEqual(secondOutputBytes);
+
+    const fallbackLink = await screen.findByRole('link', { name: '如果没有自动下载，请点击这里' });
+    expect(fallbackLink).toHaveAttribute('href', 'blob:mock-download');
+    expect(fallbackLink).toHaveAttribute('download', 'first等2个-merged-0706-101112.pdf');
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+  });
+
   it('downloads a completed PDF without rebuilding the output blob', async () => {
     const user = userEvent.setup();
     const outputBytes = await createSamplePdf(8);

@@ -1,12 +1,12 @@
 import { useMemo, useReducer, useState } from 'react';
-import { Archive, Merge, Play, Trash2 } from 'lucide-react';
+import { Archive, FileStack, Merge, Play, Trash2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { FileDropZone } from './components/FileDropZone';
 import { ProgressSummary } from './components/ProgressSummary';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TaskList } from './components/TaskList';
 import { createBookletPlanForSourcePages, getLogicalSourcePagesFromDocument } from './lib/booklet/pageSource';
-import { buildOutputFileName, buildZipFileName } from './lib/download/fileNames';
+import { buildMergedPdfFileName, buildOutputFileName, buildZipFileName } from './lib/download/fileNames';
 import { createResultsZip } from './lib/download/zipResults';
 import { createBookletPdf } from './lib/pdf/createBookletPdf';
 import { loadPdfDocumentAllowingPermissionEncryption } from './lib/pdf/loadPdfDocument';
@@ -286,6 +286,34 @@ function App() {
     }
   }
 
+  async function mergeConvertedResults() {
+    if (isMerging) {
+      return;
+    }
+
+    const results = tasks.filter((task): task is ConversionTask & { outputBlob: Blob; outputFileName: string } =>
+      Boolean(task.outputBlob && task.outputFileName),
+    );
+
+    try {
+      setIsMerging(true);
+      setBatchError(null);
+      clearBatchDownloads();
+      const inputs = await Promise.all(results.map(async (task) => new Uint8Array(await task.outputBlob.arrayBuffer())));
+      const mergedBytes = await mergePdfs(inputs);
+      const outputBlob = new Blob([mergedBytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+      const fileName = buildMergedPdfFileName(results.map((result) => result.outputFileName));
+      const url = URL.createObjectURL(outputBlob);
+
+      triggerDownload(url, fileName);
+      setMergedDownload({ url, fileName });
+    } catch (error) {
+      setBatchError(getReadableErrorMessage(error));
+    } finally {
+      setIsMerging(false);
+    }
+  }
+
   function clearTasks() {
     clearBatchDownloads();
     tasks.forEach(revokeTaskDownload);
@@ -386,6 +414,15 @@ function App() {
               >
                 <Merge aria-hidden="true" size={16} />
                 {isMerging ? '合并中...' : '合并 PDF'}
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={counts.downloadable === 0 || counts.active > 0 || isMerging}
+                onClick={mergeConvertedResults}
+              >
+                <FileStack aria-hidden="true" size={16} />
+                {isMerging ? '合并中...' : '合并转换结果'}
               </button>
               <button
                 type="button"
