@@ -1,13 +1,18 @@
 import { useRef, useState, type DragEvent, type ChangeEvent } from 'react';
-import { Upload } from 'lucide-react';
+import { FolderOpen, Upload } from 'lucide-react';
 
 interface FileDropZoneProps {
   onFilesSelected: (files: File[]) => void;
 }
 
 export function FileDropZone({ onFilesSelected }: FileDropZoneProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const directoryInputProps = {
+    directory: '',
+    webkitdirectory: '',
+  };
 
   function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) {
@@ -52,15 +57,31 @@ export function FileDropZone({ onFilesSelected }: FileDropZoneProps) {
       <Upload aria-hidden="true" size={28} strokeWidth={1.8} />
       <div className="file-drop-zone__copy">
         <strong>拖入 PDF 文件</strong>
-        <span>支持一次选择多个 PDF，本地读取与转换。</span>
+        <span>支持一次选择多个 PDF 或包含子文件夹的目录，本地读取与转换。</span>
       </div>
-      <button type="button" className="button button--primary" onClick={() => inputRef.current?.click()}>
-        <Upload aria-hidden="true" size={16} />
-        选择 PDF
-      </button>
+      <div className="file-drop-zone__actions">
+        <button type="button" className="button button--primary" onClick={() => fileInputRef.current?.click()}>
+          <Upload aria-hidden="true" size={16} />
+          选择 PDF
+        </button>
+        <button type="button" className="button" onClick={() => folderInputRef.current?.click()}>
+          <FolderOpen aria-hidden="true" size={16} />
+          选择文件夹
+        </button>
+      </div>
       <input
-        ref={inputRef}
+        ref={fileInputRef}
         aria-label="选择 PDF 文件"
+        className="visually-hidden"
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        onChange={handleInputChange}
+      />
+      <input
+        {...directoryInputProps}
+        ref={folderInputRef}
+        aria-label="选择包含 PDF 的文件夹"
         className="visually-hidden"
         type="file"
         accept="application/pdf,.pdf"

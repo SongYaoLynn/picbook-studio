@@ -85,6 +85,32 @@ describe('App', () => {
     expect(await screen.findByText('文件无法读取，可能已损坏或受密码保护。')).toBeInTheDocument();
   });
 
+  it('adds PDFs selected from a folder including nested subfolders', async () => {
+    render(<App />);
+
+    const rootPdf = new File(['pdf'], 'root.pdf', { type: 'application/pdf' });
+    const nestedPdf = new File(['pdf'], 'nested.pdf', { type: 'application/pdf' });
+    const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    Object.defineProperty(rootPdf, 'webkitRelativePath', { value: 'picture-books/root.pdf' });
+    Object.defineProperty(nestedPdf, 'webkitRelativePath', { value: 'picture-books/chapter-1/nested.pdf' });
+    Object.defineProperty(notes, 'webkitRelativePath', { value: 'picture-books/chapter-1/notes.txt' });
+
+    const folderInput = screen.getByLabelText('选择包含 PDF 的文件夹');
+    expect(folderInput).toHaveAttribute('webkitdirectory');
+
+    fireEvent.change(folderInput, {
+      target: {
+        files: [rootPdf, nestedPdf, notes],
+      },
+    });
+
+    expect(screen.getByText('root.pdf')).toBeInTheDocument();
+    expect(screen.getByText('nested.pdf')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('转换任务')).getByText(/2 个任务/)).toBeInTheDocument();
+    expect(screen.getByText(/notes.txt/)).toBeInTheDocument();
+    expect(await screen.findAllByText('文件无法读取，可能已损坏或受密码保护。')).toHaveLength(2);
+  });
+
   it('reads imported PDF info and shows the full preview summary before conversion', async () => {
     render(<App />);
 
